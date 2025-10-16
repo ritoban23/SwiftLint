@@ -17,6 +17,11 @@
   [SimplyDanny](https://github.com/SimplyDanny)
   [#6299](https://github.com/realm/SwiftLint/issues/6299)
 
+* Add `ignores_regex_literals` option to the `line_length` rule to ignore lines
+  containing regex literals when checking line length.  
+  [ritoban23](https://github.com/ritoban23)
+  [#6304](https://github.com/realm/SwiftLint/issues/6304)
+
 ### Bug Fixes
 
 * Fix false positive with `#Preview` macro in `closure_end_indentation` rule.  

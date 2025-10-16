@@ -16,11 +16,23 @@ struct LineLengthRule: Rule {
             Example(String(repeating: "/", count: 120) + ""),
             Example(String(repeating: "#colorLiteral(red: 0.9607843161, green: 0.7058823705, blue: 0.200000003, alpha: 1)", count: 120) + ""),
             Example(String(repeating: "#imageLiteral(resourceName: \"image.jpg\")", count: 120) + ""),
+            Example(
+                """
+                let regex = /some very long regex literal that would normally exceed the line length limit but is ignored/
+                """,
+                configuration: ["ignores_regex_literals": true]
+            ),
         ],
         triggeringExamples: [
             Example(String(repeating: "/", count: 121) + ""),
             Example(String(repeating: "#colorLiteral(red: 0.9607843161, green: 0.7058823705, blue: 0.200000003, alpha: 1)", count: 121) + ""),
             Example(String(repeating: "#imageLiteral(resourceName: \"image.jpg\")", count: 121) + ""),
+            Example(
+                """
+                let regex = /some very long regex literal that would normally exceed the line length limit and is not ignored/
+                """,
+                configuration: ["warning": 80]
+            ),
         ].skipWrappingInCommentTests().skipWrappingInStringTests()
     )
 }
@@ -32,6 +44,7 @@ private extension LineLengthRule {
         private var commentOnlyLines = Set<Int>()
         private var interpolatedStringLines = Set<Int>()
         private var multilineStringLines = Set<Int>()
+        private var regexLiteralLines = Set<Int>()
 
         override func visit(_ node: SourceFileSyntax) -> SyntaxVisitorContinueKind {
             // Populate functionDeclarationLines if ignores_function_declarations is true
@@ -56,6 +69,12 @@ private extension LineLengthRule {
             if configuration.ignoresComments {
                 let commentVisitor = CommentLinesVisitor(locationConverter: locationConverter)
                 commentOnlyLines = commentVisitor.walk(tree: node, handler: \.commentOnlyLines)
+            }
+
+            // Populate regexLiteralLines if ignores_regex_literals is true
+            if configuration.ignoresRegexLiterals {
+                let regexVisitor = RegexLiteralLineVisitor(locationConverter: locationConverter)
+                regexLiteralLines = regexVisitor.walk(tree: node, handler: \.lines)
             }
 
             return .skipChildren // We'll do the main processing in visitPost
@@ -84,6 +103,9 @@ private extension LineLengthRule {
                     continue
                 }
                 if configuration.ignoresMultilineStrings, multilineStringLines.contains(line.index) {
+                    continue
+                }
+                if configuration.ignoresRegexLiterals, regexLiteralLines.contains(line.index) {
                     continue
                 }
                 if configuration.excludedLinesPatterns.contains(where: {
@@ -208,6 +230,25 @@ private final class MultilineStringLiteralVisitor: SyntaxVisitor {
             return
         }
         linesSpanned.formUnion(startLocation.line...endLocation.line)
+    }
+}
+
+// Visitor to find lines with regex literals
+private final class RegexLiteralLineVisitor: SyntaxVisitor {
+    let locationConverter: SourceLocationConverter
+    var lines = Set<Int>()
+
+    init(locationConverter: SourceLocationConverter) {
+        self.locationConverter = locationConverter
+        super.init(viewMode: .sourceAccurate)
+    }
+
+    override func visitPost(_ node: RegexLiteralExprSyntax) {
+        let startLocation = locationConverter.location(for: node.positionAfterSkippingLeadingTrivia)
+        let endLocation = locationConverter.location(for: node.endPositionBeforeTrailingTrivia)
+        for line in startLocation.line...endLocation.line {
+            lines.insert(line)
+        }
     }
 }
 
